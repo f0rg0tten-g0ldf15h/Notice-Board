@@ -5,13 +5,10 @@ import lombok.Data;
 
 import java.util.Date;
 
-@Data
-@Builder
-public class NoticeResponse {
-
-    private Long id;
-    private String description;
-    private String department;
-    private String createdBy;
-    private Date date;
-}
+public record NoticeResponse(
+    Long id,
+    String description,
+    String department,
+    String createdBy,
+    Date date
+){}
