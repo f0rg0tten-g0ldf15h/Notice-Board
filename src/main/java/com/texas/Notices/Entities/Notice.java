@@ -4,6 +4,7 @@ import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.Setter;
 
+import java.time.LocalDate;
 import java.util.Date;
 
 @Entity
@@ -16,6 +17,10 @@ public class Notice {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @Column
+    private String title;
+
+    @Column
     private String description;
 
     @ManyToOne(fetch = FetchType.LAZY)
@@ -32,7 +37,14 @@ public class Notice {
     @Column
     private Date date;
 
+    @Column
+    private LocalDate expiryDate;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     private NoticeType type;
+
+    @Enumerated(EnumType.STRING)
+    @Column
+    private ReportStatus status;
 }

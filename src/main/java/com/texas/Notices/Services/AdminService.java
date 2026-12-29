@@ -1,97 +1,123 @@
 package com.texas.Notices.Services;
 
+import com.texas.Notices.DTO.Request.CreateUserRequest;
+import com.texas.Notices.DTO.Response.NoticeResponse;
+import com.texas.Notices.DTO.Response.UserResponse;
 import com.texas.Notices.Entities.*;
+import com.texas.Notices.Exceptions.BadRequestException;
+import com.texas.Notices.Exceptions.ForbiddenException;
+import com.texas.Notices.Exceptions.ResourceNotFoundException;
 import com.texas.Notices.FileStorage.FileStorageService;
 import com.texas.Notices.Repositories.DepartmentRepository;
 import com.texas.Notices.Repositories.NoticeRepository;
 import com.texas.Notices.Repositories.UserRepository;
-import jakarta.transaction.Transactional;
-import org.springframework.core.io.Resource;
-import org.springframework.core.io.UrlResource;
+import lombok.RequiredArgsConstructor;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
-import java.net.MalformedURLException;
-import java.nio.file.Path;
+import java.time.LocalDate;
 import java.util.Date;
 
 @Service
+@RequiredArgsConstructor
 public class AdminService {
     private final FileStorageService fileStorageService;
     private final UserRepository userRepository;
     private final DepartmentRepository departmentRepository;
     private final NoticeRepository noticeRepository;
+    private final PasswordEncoder passwordEncoder;
 
-    // Constructor injection
-    public AdminService(
-            FileStorageService fileStorageService,
-            UserRepository userRepository,
-            DepartmentRepository departmentRepository,
-            NoticeRepository noticeRepository
-    ) {
-        this.fileStorageService = fileStorageService;
-        this.userRepository = userRepository;
-        this.departmentRepository = departmentRepository;
-        this.noticeRepository = noticeRepository;
+    @Transactional
+    public UserResponse createUser(CreateUserRequest request) {
+        String normalizedEmail = request.email().trim().toLowerCase();
+
+        if (userRepository.existsByEmailIgnoreCase(normalizedEmail)) {
+            throw new BadRequestException("Email is already registered");
+        }
+
+        Department department = departmentRepository.findById(request.departmentId())
+                .orElseThrow(() -> new ResourceNotFoundException("Department not found"));
+
+        Users user = new Users();
+        user.setName(request.name().trim());
+        user.setEmail(normalizedEmail);
+        user.setPassword(passwordEncoder.encode(request.password()));
+        user.setDepartment(department);
+        user.setRole(request.role());
+
+        Users saved = userRepository.save(user);
+        return new UserResponse(
+                saved.getId(),
+                saved.getName(),
+                saved.getEmail(),
+                saved.getRole(),
+                department.getId(),
+                department.getName()
+        );
     }
 
     @Transactional
-    public Notice postNotice(
+    public NoticeResponse postNotice(
             Long userId,
+            String title,
             String description,
-            Long departmentId,
+            String departmentName,
+            LocalDate expiryDate,
             MultipartFile file
     ) {
-        Users admin = userRepository.findById(userId)
-                .orElseThrow(() -> new RuntimeException("User not found"));
-
-        if (admin.getRole() != Role.ADMIN) {
-            throw new RuntimeException("Only admins can post notices");
+        if (title == null || title.isBlank()) {
+            throw new BadRequestException("Title is required");
+        }
+        if (departmentName == null || departmentName.isBlank()) {
+            throw new BadRequestException("Department name is required");
+        }
+        if (expiryDate != null && expiryDate.isBefore(LocalDate.now())) {
+            throw new BadRequestException("Expiry date cannot be in the past");
         }
 
-        Department department = departmentRepository.findById(departmentId)
-                .orElseThrow(() -> new RuntimeException("Department not found"));
+        Users admin = userRepository.findById(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
+
+        if (admin.getRole() != Role.ADMIN) {
+            throw new ForbiddenException("Only admins can post notices");
+        }
+
+        String trimmedDepartment = departmentName.trim();
+        Department department = departmentRepository.findByNameIgnoreCase(trimmedDepartment)
+                .orElseThrow(() -> new ResourceNotFoundException("Department not found: " + trimmedDepartment));
 
         String filePath = null;
 
         if (file != null && !file.isEmpty()) {
-            filePath = fileStorageService.storeReport(file);
+            filePath = fileStorageService.storeFile(file);
         }
 
         Notice notice = new Notice();
-        notice.setDescription(description);
+        notice.setTitle(title.trim());
+        notice.setDescription(
+                description != null && !description.isBlank()
+                        ? description.trim()
+                        : null
+        );
         notice.setDepartment(department);
         notice.setCreatedBy(admin);
         notice.setFilePath(filePath);
         notice.setDate(new Date());
+        notice.setExpiryDate(expiryDate);
         notice.setType(NoticeType.NOTICE);
 
-        return noticeRepository.save(notice);
-    }
-
-
-    public Resource getReportFile(Long reportId) {
-
-        Notice report = noticeRepository.findById(reportId)
-                .orElseThrow(() -> new RuntimeException("Report not found"));
-
-        if (report.getType() != NoticeType.REPORT ||
-                report.getFilePath() == null) {
-            throw new RuntimeException("Report file not found");
-        }
-
-        try {
-            Path path = Path.of(report.getFilePath()).normalize();
-            Resource resource = new UrlResource(path.toUri());
-
-            if (!resource.exists() || !resource.isReadable()) {
-                throw new RuntimeException("File not found");
-            }
-
-            return resource;
-
-        } catch (MalformedURLException e) {
-            throw new RuntimeException("Could not read file", e);
-        }
+        Notice saved = noticeRepository.save(notice);
+        return new NoticeResponse(
+                saved.getId(),
+                saved.getTitle(),
+                saved.getDescription(),
+                department.getName(),
+                admin.getName(),
+                saved.getDate(),
+                saved.getExpiryDate(),
+                saved.getStatus()
+        );
     }
 }

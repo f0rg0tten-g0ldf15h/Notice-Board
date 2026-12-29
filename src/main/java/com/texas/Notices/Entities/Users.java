@@ -1,5 +1,6 @@
 package com.texas.Notices.Entities;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.Setter;
@@ -15,6 +16,13 @@ public class Users {
     private Long id;
 
     private String name;
+
+    @Column(unique = true)
+    private String email;
+
+    @JsonIgnore
+    @Column
+    private String password;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "department_id", nullable = false)

@@ -19,3 +19,17 @@ spring:
     multipart:
       max-file-size: 50MB
       max-request-size: 51MB
+
+jwt:
+  secret: ${JWT_SECRET}
+  expiration-ms: ${JWT_EXPIRATION_MS:86400000}
+
+admin:
+  bootstrap:
+    name: ${ADMIN_NAME:admin}
+    email: ${ADMIN_EMAIL:}
+    password: ${ADMIN_PASSWORD:}
+    department: ${ADMIN_DEPARTMENT:Administration}
+
+server:
+  port: 8081
